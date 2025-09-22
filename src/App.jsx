@@ -15,7 +15,7 @@ const KOH_FACTOR = 1.403; // KOH ≈ 1.403 × NaOH
 
 // ------------------ Catálogo ------------------
 const OILS = [
-  { key: "olive",       name: "Oliva Virgen, aceite de",       sapNaoh: 0.134, fa: { lauric:0,  myristic:0,  palmitic:12, stearic:3,  ricinoleic:0,  oleic:72, linoleic:10, linolenic:1 } },
+  { key: "olive",       name: "Oliva Virgen, aceite de",        sapNaoh: 0.134, fa: { lauric:0,  myristic:0,  palmitic:12, stearic:3,  ricinoleic:0,  oleic:72, linoleic:10, linolenic:1 } },
   { key: "coconut76",   name: "Coco, aceite de (76°)",          sapNaoh: 0.183, fa: { lauric:48, myristic:19, palmitic:9,  stearic:3,  ricinoleic:0,  oleic:8,  linoleic:2,  linolenic:0 } },
   { key: "palm",        name: "Palma, aceite de (sólido)",      sapNaoh: 0.142, fa: { lauric:0.2,myristic:1,  palmitic:44, stearic:5,  ricinoleic:0,  oleic:39, linoleic:10, linolenic:0.2 } },
   { key: "soy",         name: "Soya, aceite (nuevo)",           sapNaoh: 0.136, fa: { lauric:0,  myristic:0,  palmitic:10, stearic:4,  ricinoleic:0,  oleic:23, linoleic:53, linolenic:7 } },
@@ -27,6 +27,7 @@ const OILS = [
   { key: "shea",        name: "Karité, manteca de",             sapNaoh: 0.128, fa: { lauric:0,  myristic:0,  palmitic:4,  stearic:42, ricinoleic:0,  oleic:45, linoleic:6,  linolenic:0 } },
   { key: "cocoaButter", name: "Cacao, manteca de",              sapNaoh: 0.137, fa: { lauric:0,  myristic:0,  palmitic:25, stearic:35, ricinoleic:0,  oleic:35, linoleic:3,  linolenic:0 } },
   { key: "sunflowerHO", name: "Girasol alto oleico",            sapNaoh: 0.136, fa: { lauric:0,  myristic:0,  palmitic:5,  stearic:4,  ricinoleic:0,  oleic:82, linoleic:8,  linolenic:1 } },
+  { Key: "palmiste",    name: "Aceite de palmiste",             sapNaoh: 0.257, fa: { lauric:48, myristic:18, palmitic:8,  stearic:0,  ricinoleic:0.  oleic:16, linoleic:3,  linolenic:0 } },
 ];
 
 // Otros componentes SIN SAP (no consumen álcali; solo suman peso de fórmula)
@@ -336,7 +337,7 @@ export default function App() {
     <div style={page}>
       <div style={shell}>
         <header style={{ display:'flex', alignItems:'center', justifyContent:'space-between' }}>
-          <div style={{ ...txt, fontSize:20, fontWeight:900 }}>ESENTIA - Calculadora de Saponificación</div>
+          <div style={{ ...txt, fontSize:20, fontWeight:900 }}>ESENTIA - Calculadora de Saponificación y Costos</div>
           <img src="/logo.png" alt="Logo" style={{ height: 50 }} />
         </header>
 
