@@ -657,65 +657,142 @@ export default function App() {
                         </div>
                       </div>
 
-                      {/* Tabla de costos */}
+                      {/* Tabla de costos (compacta) */}
                       <div style={{ border:'1px solid #e5e7eb', borderRadius:10, overflow:'hidden' }}>
-                        <table style={{ width:'100%', borderCollapse:'separate', borderSpacing:0 }}>
-                          <thead>
-                            <tr>
-                              <th style={th}>Ingrediente</th>
-                              <th style={{...th, textAlign:'right'}}>Gramos</th>
-                              <th style={{...th, textAlign:'right'}}>Precio ({priceUnitLabel})</th>
-                              <th style={{...th, textAlign:'right'}}>Subtotal</th>
-                            </tr>
-                          </thead>
-                          <tbody>
-                            {costRows.length===0 && (
+                        <div style={{ maxHeight:'50vh', overflow:'auto' }}>
+                          <table style={{ width:'100%', borderCollapse:'separate', borderSpacing:0 }}>
+                            <thead style={{ position:'sticky', top:0, zIndex:1 }}>
                               <tr>
-                                <td colSpan={4} style={{ ...td, color:'#64748b' }}>
-                                  No hay ingredientes en la fórmula actual.
-                                </td>
+                                <th style={{...th, padding:'8px 6px', fontSize:12}}>Ingrediente</th>
+                                <th style={{...th, padding:'8px 6px', fontSize:12, textAlign:'right'}}>Gramos</th>
+                                <th style={{...th, padding:'8px 6px', fontSize:12, textAlign:'right'}}>Precio ({priceUnitLabel})</th>
+                                <th style={{...th, padding:'8px 6px', fontSize:12, textAlign:'right'}}>Subtotal</th>
                               </tr>
+                            </thead>
+                            <tbody>
+                              {costRows.length===0 && (
+                                <tr>
+                                  <td colSpan={4} style={{ ...td, color:'#64748b', padding:'6px', fontSize:12 }}>
+                                    No hay ingredientes en la fórmula actual.
+                                  </td>
+                                </tr>
+                              )}
+
+                              {/* Ingredientes de la fórmula */}
+                              {costRows.map(row => (
+                                <tr key={row.id}>
+                                  <td style={{...td, padding:'6px', fontSize:12}}>{row.name}</td>
+                                  <td style={{...td, padding:'6px', fontSize:12, textAlign:'right'}}>{round(row.grams,1)}</td>
+                                  <td style={{...td, padding:'6px', fontSize:12, textAlign:'right'}}>
+                                    <input
+                                      type="number"
+                                      value={numOrEmpty(getDisplayPrice(row.key))}
+                                      onChange={(e) =>
+                                        setCostPerGram(prev => ({
+                                          ...prev,
+                                          [row.key]: (e.target.value === '' ? 0 : parseInputPrice(e.target.value))
+                                        }))
+                                      }
+                                      placeholder={pricePlaceholder}
+                                      style={{
+                                        ...input,
+                                        width: 110,                  // ❰❰ más angosto
+                                        padding: '4px 6px',          // ❰❰ más compacto
+                                        fontSize: 12,
+                                        textAlign: 'right',
+                                        background: '#111',
+                                        color: '#fff',
+                                        WebkitTextFillColor: '#fff',
+                                      }}
+                                    />
+                                  </td>
+                                  <td style={{...td, padding:'6px', fontSize:12, textAlign:'right', fontWeight:700}}>
+                                    {fmt(row.subtotal)}
+                                  </td>
+                                </tr>
+                              ))}
+
+                              {/* --- Fila extra: NaOH al final --- */}
+                              {naohFinal > 0 && (
+                                <tr>
+                                  <td style={{...td, padding:'6px', fontSize:12}}>Sosa cáustica (NaOH)</td>
+                                  <td style={{...td, padding:'6px', fontSize:12, textAlign:'right'}}>{round(naohFinal,1)}</td>
+                                  <td style={{...td, padding:'6px', fontSize:12, textAlign:'right'}}>
+                                    <input
+                                      type="number"
+                                      value={numOrEmpty(getDisplayPrice("NaOH"))}
+                                      onChange={(e) =>
+                                        setCostPerGram(prev => ({
+                                          ...prev,
+                                          NaOH: (e.target.value === '' ? 0 : parseInputPrice(e.target.value))
+                                        }))
+                                      }
+                                      placeholder={pricePlaceholder}
+                                      style={{
+                                        ...input,
+                                        width: 110,
+                                        padding: '4px 6px',
+                                        fontSize: 12,
+                                        textAlign: 'right',
+                                        background: '#111',
+                                        color: '#fff',
+                                        WebkitTextFillColor: '#fff',
+                                      }}
+                                    />
+                                  </td>
+                                  <td style={{...td, padding:'6px', fontSize:12, textAlign:'right', fontWeight:700}}>
+                                    {fmt((Number(costPerGram["NaOH"]) || 0) * naohFinal)}
+                                  </td>
+                                </tr>
+                              )}
+
+                              {/* --- Fila extra: KOH al final --- */}
+                              {kohFinal > 0 && (
+                                <tr>
+                                  <td style={{...td, padding:'6px', fontSize:12}}>Hidróxido de potasio (KOH)</td>
+                                  <td style={{...td, padding:'6px', fontSize:12, textAlign:'right'}}>{round(kohFinal,1)}</td>
+                                  <td style={{...td, padding:'6px', fontSize:12, textAlign:'right'}}>
+                                    <input
+                                      type="number"
+                                      value={numOrEmpty(getDisplayPrice("KOH"))}
+                                      onChange={(e) =>
+                                        setCostPerGram(prev => ({
+                                          ...prev,
+                                          KOH: (e.target.value === '' ? 0 : parseInputPrice(e.target.value))
+                                        }))
+                                      }
+                                      placeholder={pricePlaceholder}
+                                      style={{
+                                        ...input,
+                                        width: 110,
+                                        padding: '4px 6px',
+                                        fontSize: 12,
+                                        textAlign: 'right',
+                                        background: '#111',
+                                        color: '#fff',
+                                        WebkitTextFillColor: '#fff',
+                                      }}
+                                    />
+                                  </td>
+                                  <td style={{...td, padding:'6px', fontSize:12, textAlign:'right', fontWeight:700}}>
+                                    {fmt((Number(costPerGram["KOH"]) || 0) * kohFinal)}
+                                  </td>
+                                </tr>
+                              )}
+                            </tbody>
+
+                            {costRows.length>0 && (
+                              <tfoot>
+                                <tr>
+                                  <td style={{...td, padding:'6px', fontSize:12, fontWeight:700}}>Totales</td>
+                                  <td style={{...td, padding:'6px'}}></td>
+                                  <td style={{...td, padding:'6px'}}></td>
+                                  <td style={{...td, padding:'6px', fontSize:12, textAlign:'right', fontWeight:800}}>{fmt(totalCost)}</td>
+                                </tr>
+                              </tfoot>
                             )}
-                            {costRows.map(row => (
-                              <tr key={row.id}>
-                                <td style={td}>{row.name}</td>
-                                <td style={{...td, textAlign:'right'}}>{round(row.grams,1)}</td>
-                                <td style={{...td, textAlign:'right'}}>
-                                  <input
-                                    type="number"
-                                    value={numOrEmpty(getDisplayPrice(row.key))}
-                                    onChange={(e) =>
-                                      setCostPerGram(prev => ({
-                                        ...prev,
-                                        [row.key]: (e.target.value === '' ? 0 : parseInputPrice(e.target.value))
-                                      }))
-                                    }
-                                    placeholder={pricePlaceholder}
-                                    style={{
-                                      ...input,
-                                      width: 160,
-                                      textAlign: 'right',
-                                      background: '#111',          // 👈 Fondo negro
-                                      color: '#fff',               // 👈 Texto blanco
-                                      WebkitTextFillColor: '#fff', // 👈 Asegura contraste
-                                    }}
-                                  />
-                                </td>  
-                                <td style={{...td, textAlign:'right', fontWeight:700}}>{fmt(row.subtotal)}</td>
-                              </tr>
-                            ))}
-                          </tbody>
-                          {costRows.length>0 && (
-                            <tfoot>
-                              <tr>
-                                <td style={{...td, fontWeight:700}}>Totales</td>
-                                <td style={td}></td>
-                                <td style={td}></td>
-                                <td style={{...td, textAlign:'right', fontWeight:800}}>{fmt(totalCost)}</td>
-                              </tr>
-                            </tfoot>
-                          )}
-                        </table>
+                          </table>  
+                        </div>
                       </div>
 
                       {/* Top costos */}
