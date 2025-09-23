@@ -603,34 +603,54 @@ export default function App() {
 
               {/* Contenido */}
               <div style={{ padding:14 }}>
-                {/* Cálculos de costos */}
                 {(() => {
-                  const costRows = dataWithFormulaPct
+                  // 1) Filas base: ingredientes de la fórmula
+                  const costRowsBase = dataWithFormulaPct
                     .filter(r => r.key)
                     .map(r => {
                       const unit = Number(costPerGram[r.key] || 0);   // precio por g
                       const grams = Number(r.grams) || 0;
-                      const subtotal = unit * grams;
-                      return { id:r.id, key:r.key, name:r.name, grams, unit, subtotal };
+                      return { id:r.id, key:r.key, name:r.name, grams, unit, subtotal: unit * grams };
                     });
 
-                  const totalCost   = costRows.reduce((s, it) => s + it.subtotal, 0);
+                  // 2) Filas de álcalis (agregadas al final)
+                  const naohUnit = Number(costPerGram["NaOH"] || 0);
+                  const kohUnit  = Number(costPerGram["KOH"]  || 0);
+
+                  const lyeRows = [];
+                  if (naohFinal > 0) {
+                    lyeRows.push({
+                      id:'LYE_NAOH', key:'NaOH', name:'Sosa cáustica (NaOH)',
+                      grams: naohFinal, unit: naohUnit, subtotal: naohUnit * naohFinal
+                    });
+                  }
+                  if (kohFinal > 0) {
+                    lyeRows.push({
+                      id:'LYE_KOH', key:'KOH', name:'Hidróxido de potasio (KOH)',
+                      grams: kohFinal, unit: kohUnit, subtotal: kohUnit * kohFinal
+                    });
+                  }
+
+                  // 3) Conjunto final para totales/tabla/top
+                  const costRowsAll = [...costRowsBase, ...lyeRows];
+
+                  const totalCost   = costRowsAll.reduce((s, it) => s + it.subtotal, 0);
                   const costPer100g = batchTotal > 0 ? (totalCost / batchTotal * 100) : 0;
                   const costPerBar  = batchTotal > 0 ? (totalCost / batchTotal * barWeight) : 0;
-                  const topCost     = [...costRows].sort((a,b)=> b.subtotal - a.subtotal).slice(0,3);
+                  const topCost     = [...costRowsAll].sort((a,b)=> b.subtotal - a.subtotal).slice(0,3);
 
                   return (
                     <>
-                      {/* Resumen */}
+                      {/* Resumen compacto */}
                       <div style={{ display:'flex', gap:12, flexWrap:'wrap', marginBottom:12, color:'#111' }}>
                         <div style={{ padding:'8px 12px', background:'#f8fafc', border:'1px solid #e5e7eb', borderRadius:8 }}>
                           <b>Total lote:</b> {round(batchTotal,1)} g
                         </div>
                         <div style={{ padding:'8px 12px', background:'#f8fafc', border:'1px solid #e5e7eb', borderRadius:8 }}>
-                          <b>Costo lote:</b> {(Number.isFinite(totalCost)? totalCost:0).toLocaleString('es-ES',{maximumFractionDigits:2})}
+                          <b>Costo lote:</b> {fmt(totalCost)}
                         </div>
                         <div style={{ padding:'8px 12px', background:'#f8fafc', border:'1px solid #e5e7eb', borderRadius:8 }}>
-                          <b>Costo / 100 g:</b> {(Number.isFinite(costPer100g)? costPer100g:0).toLocaleString('es-ES',{maximumFractionDigits:2})}
+                          <b>Costo / 100 g:</b> {fmt(costPer100g)}
                         </div>
                         <div style={{ padding:'8px 12px', background:'#f8fafc', border:'1px solid #e5e7eb', borderRadius:8 }}>
                           <label><b>Peso por barra (g): </b>
@@ -639,12 +659,11 @@ export default function App() {
                               value={barWeight}
                               onChange={e=> setBarWeight(Number(e.target.value)||0)}
                               style={{ width:90, textAlign:'right', display:'inline-block', marginLeft:8,
-                                border:'1px solid #d1d5db', borderRadius:8, padding:'6px 8px' }}
+                                border:'1px solid #d1d5db', borderRadius:8, padding:'6px 8px', color:'#111', background:'#fff' }}
                             />
                           </label>{' '}
-                          <b>→ Costo/barra:</b> {(Number.isFinite(costPerBar)? costPerBar:0).toLocaleString('es-ES',{maximumFractionDigits:2})}
+                          <b>→ Costo/barra:</b> {fmt(costPerBar)}
                         </div>
-                        {/* Switch kg/g */}
                         <div style={{ padding:'8px 12px', background:'#f8fafc', border:'1px solid #e5e7eb', borderRadius:8 }}>
                           <label style={{ display:'inline-flex', alignItems:'center', gap:8, cursor:'pointer' }}>
                             <input
@@ -657,7 +676,7 @@ export default function App() {
                         </div>
                       </div>
 
-                      {/* Tabla de costos (compacta) */}
+                      {/* Tabla de costos (compacta, con header sticky) */}
                       <div style={{ border:'1px solid #e5e7eb', borderRadius:10, overflow:'hidden' }}>
                         <div style={{ maxHeight:'50vh', overflow:'auto' }}>
                           <table style={{ width:'100%', borderCollapse:'separate', borderSpacing:0 }}>
@@ -670,7 +689,7 @@ export default function App() {
                               </tr>
                             </thead>
                             <tbody>
-                              {costRows.length===0 && (
+                              {costRowsAll.length===0 && (
                                 <tr>
                                   <td colSpan={4} style={{ ...td, color:'#64748b', padding:'6px', fontSize:12 }}>
                                     No hay ingredientes en la fórmula actual.
@@ -678,8 +697,8 @@ export default function App() {
                                 </tr>
                               )}
 
-                              {/* Ingredientes de la fórmula */}
-                              {costRows.map(row => (
+                              {/* Ingredientes + NaOH/KOH al final */}
+                              {costRowsAll.map(row => (
                                 <tr key={row.id}>
                                   <td style={{...td, padding:'6px', fontSize:12}}>{row.name}</td>
                                   <td style={{...td, padding:'6px', fontSize:12, textAlign:'right'}}>{round(row.grams,1)}</td>
@@ -696,8 +715,8 @@ export default function App() {
                                       placeholder={pricePlaceholder}
                                       style={{
                                         ...input,
-                                        width: 110,                  // ❰❰ más angosto
-                                        padding: '4px 6px',          // ❰❰ más compacto
+                                        width: 110,             // compacto
+                                        padding: '4px 6px',
                                         fontSize: 12,
                                         textAlign: 'right',
                                         background: '#111',
@@ -711,87 +730,21 @@ export default function App() {
                                   </td>
                                 </tr>
                               ))}
-
-                              {/* --- Fila extra: NaOH al final --- */}
-                              {naohFinal > 0 && (
-                                <tr>
-                                  <td style={{...td, padding:'6px', fontSize:12}}>Sosa cáustica (NaOH)</td>
-                                  <td style={{...td, padding:'6px', fontSize:12, textAlign:'right'}}>{round(naohFinal,1)}</td>
-                                  <td style={{...td, padding:'6px', fontSize:12, textAlign:'right'}}>
-                                    <input
-                                      type="number"
-                                      value={numOrEmpty(getDisplayPrice("NaOH"))}
-                                      onChange={(e) =>
-                                        setCostPerGram(prev => ({
-                                          ...prev,
-                                          NaOH: (e.target.value === '' ? 0 : parseInputPrice(e.target.value))
-                                        }))
-                                      }
-                                      placeholder={pricePlaceholder}
-                                      style={{
-                                        ...input,
-                                        width: 110,
-                                        padding: '4px 6px',
-                                        fontSize: 12,
-                                        textAlign: 'right',
-                                        background: '#111',
-                                        color: '#fff',
-                                        WebkitTextFillColor: '#fff',
-                                      }}
-                                    />
-                                  </td>
-                                  <td style={{...td, padding:'6px', fontSize:12, textAlign:'right', fontWeight:700}}>
-                                    {fmt((Number(costPerGram["NaOH"]) || 0) * naohFinal)}
-                                  </td>
-                                </tr>
-                              )}
-
-                              {/* --- Fila extra: KOH al final --- */}
-                              {kohFinal > 0 && (
-                                <tr>
-                                  <td style={{...td, padding:'6px', fontSize:12}}>Hidróxido de potasio (KOH)</td>
-                                  <td style={{...td, padding:'6px', fontSize:12, textAlign:'right'}}>{round(kohFinal,1)}</td>
-                                  <td style={{...td, padding:'6px', fontSize:12, textAlign:'right'}}>
-                                    <input
-                                      type="number"
-                                      value={numOrEmpty(getDisplayPrice("KOH"))}
-                                      onChange={(e) =>
-                                        setCostPerGram(prev => ({
-                                          ...prev,
-                                          KOH: (e.target.value === '' ? 0 : parseInputPrice(e.target.value))
-                                        }))
-                                      }
-                                      placeholder={pricePlaceholder}
-                                      style={{
-                                        ...input,
-                                        width: 110,
-                                        padding: '4px 6px',
-                                        fontSize: 12,
-                                        textAlign: 'right',
-                                        background: '#111',
-                                        color: '#fff',
-                                        WebkitTextFillColor: '#fff',
-                                      }}
-                                    />
-                                  </td>
-                                  <td style={{...td, padding:'6px', fontSize:12, textAlign:'right', fontWeight:700}}>
-                                    {fmt((Number(costPerGram["KOH"]) || 0) * kohFinal)}
-                                  </td>
-                                </tr>
-                              )}
                             </tbody>
 
-                            {costRows.length>0 && (
+                            {costRowsAll.length>0 && (
                               <tfoot>
                                 <tr>
                                   <td style={{...td, padding:'6px', fontSize:12, fontWeight:700}}>Totales</td>
                                   <td style={{...td, padding:'6px'}}></td>
                                   <td style={{...td, padding:'6px'}}></td>
-                                  <td style={{...td, padding:'6px', fontSize:12, textAlign:'right', fontWeight:800}}>{fmt(totalCost)}</td>
+                                  <td style={{...td, padding:'6px', fontSize:12, textAlign:'right', fontWeight:800}}>
+                                    {fmt(totalCost)}
+                                  </td>
                                 </tr>
                               </tfoot>
                             )}
-                          </table>  
+                          </table>
                         </div>
                       </div>
 
@@ -805,8 +758,7 @@ export default function App() {
                           <ol style={{ paddingLeft:18, margin:0 }}>
                             {topCost.map((t,i)=>(
                               <li key={i} style={{ marginBottom:4 }}>
-                                <b>{t.name}</b>: {(Number.isFinite(t.subtotal)? t.subtotal:0).toLocaleString('es-ES',{maximumFractionDigits:2})}
-                                {" "}({round((t.subtotal/(totalCost||1))*100,1)}%)
+                                <b>{t.name}</b>: {fmt(t.subtotal)} ({round((t.subtotal/(totalCost||1))*100,1)}%)
                               </li>
                             ))}
                           </ol>
