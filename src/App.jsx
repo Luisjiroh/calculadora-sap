@@ -11,7 +11,8 @@ import React, { useMemo, useState, useEffect } from "react";
  * Nota: Yodo/INS dependen solo de los aceites/grasas (ingredientes con SAP>0).
  */
 
-const KOH_FACTOR = 1.403; // KOH ≈ 1.403 × NaOH
+// KOH = NaOH × 1.403  ⇒  NaOH = KOH × 0.713
+const KOH_FACTOR = 1.403;
 
 // ------------------ Catálogo ------------------
 const OILS = [
@@ -27,7 +28,8 @@ const OILS = [
   { key: "shea",        name: "Karité, manteca de",             sapNaoh: 0.128, fa: { lauric:0,  myristic:0,  palmitic:4,  stearic:42, ricinoleic:0,  oleic:45, linoleic:6,  linolenic:0 } },
   { key: "cocoaButter", name: "Cacao, manteca de",              sapNaoh: 0.137, fa: { lauric:0,  myristic:0,  palmitic:25, stearic:35, ricinoleic:0,  oleic:35, linoleic:3,  linolenic:0 } },
   { key: "sunflowerHO", name: "Girasol alto oleico",            sapNaoh: 0.136, fa: { lauric:0,  myristic:0,  palmitic:5,  stearic:4,  ricinoleic:0,  oleic:82, linoleic:8,  linolenic:1 } },
-  { Key: "palmiste",    name: "Aceite de palmiste",             sapNaoh: 0.257, fa: { lauric:48, myristic:18, palmitic:8,  stearic:0,  ricinoleic:0.  oleic:16, linoleic:3,  linolenic:0 } },
+  // Palmiste corregido: clave, SAP en NaOH y FA coherentes
+  { key: "palmiste",    name: "Aceite de palmiste",             sapNaoh: 0.183, fa: { lauric:48, myristic:18, palmitic:8,  stearic:2,  ricinoleic:0,  oleic:16, linoleic:3,  linolenic:0 } }
 ];
 
 // Otros componentes SIN SAP (no consumen álcali; solo suman peso de fórmula)
@@ -47,21 +49,21 @@ const ALL_GROUPS = [
 
 // Rangos orientativos
 const RANGES = {
-  iodine: [41, 70],        // este lo dejamos igual, depende de aceites
-  ins: [136, 165],         // este también igual
-  conditioned: [40, 60],   // promedio 50 ±5
-  cleansing: [15, 25],     // promedio 20 ±5
-  bubbly: [20, 40],        // promedio 30 ±5
-  creamy: [20, 40],        // promedio 30 ±5
-  hardness: [30, 50],      // promedio 40 ±5
+  iodine: [41, 70],
+  ins: [136, 165],
+  conditioned: [40, 60],
+  cleansing: [15, 25],
+  bubbly: [20, 40],
+  creamy: [20, 40],
+  hardness: [30, 50],
 };
-// Promedios (centro del rango real)
+// Promedios objetivo
 const TARGETS = {
-  conditioned: 50, // Acondicionado
-  cleansing:   20, // Limpieza
-  bubbly:      30, // Burbujas
-  creamy:      30, // Persistencia (cremosidad)
-  hardness:    40, // Dureza
+  conditioned: 50,
+  cleansing:   20,
+  bubbly:      30,
+  creamy:      30,
+  hardness:    40,
 };
 
 // ------------------ Utils ------------------
@@ -71,8 +73,6 @@ const round = (x, n = 2) => {
 };
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 const inRange = (v, [lo, hi]) => v >= lo && v <= hi;
-
-// Muestra vacío en inputs cuando el valor es 0 o NaN
 const numOrEmpty = (v) => (v === 0 || !Number.isFinite(Number(v)) ? '' : String(v));
 
 // ------------------ App ------------------
@@ -134,7 +134,7 @@ export default function App() {
     [rows]
   );
 
-  // Acumuladores
+  // Acumuladores de FA y álcalis
   let faTot = {
     lauric: 0, myristic: 0, palmitic: 0, stearic: 0,
     ricinoleic: 0, oleic: 0, linoleic: 0, linolenic: 0,
@@ -166,7 +166,7 @@ export default function App() {
       }
     }
 
-    // % sobre grasas y % sobre LOTE (se calcula luego con agua/álcali)
+    // % sobre aceites
     const fatsPct = sapNa > 0 && totalOils > 0 ? (grams / totalOils) * 100 : 0;
 
     return {
@@ -210,7 +210,8 @@ export default function App() {
     ...d,
     formulaPct: batchTotal > 0 ? (d.grams / batchTotal * 100) : 0
   }));
-    // Métricas FA
+
+  // ==== MÉTRICAS y VALORES DERIVADOS (antes del return) ====
   const pctFA = (k) => clamp(faTot[k] || 0, 0, 100);
   const conditioned = pctFA("oleic") + pctFA("linoleic") + pctFA("linolenic") + pctFA("ricinoleic");
   const cleansing   = pctFA("lauric") + pctFA("myristic");
@@ -250,17 +251,14 @@ export default function App() {
     alcohol: 'alcohol'
   };
 
-  // Ingredientes seleccionados → nombres INCI
   const oilsAndOthersINCI = rows.map(r => INCI_MAP[r.key]).filter(Boolean);
 
-  // Hidróxido según modo de lejía
   const lyeINCI = lyeMode === 'NaOH'
     ? ['sodium hydroxide']
     : (lyeMode === 'KOH'
         ? ['potassium hydroxide']
         : ['sodium hydroxide','potassium hydroxide']);
 
-  // Cadena INCI final
   const inciString = [...oilsAndOthersINCI, 'aqua', ...lyeINCI].join(', ');
 
   // Glicerina estimada ≈ 10.3% del peso de aceites
@@ -277,21 +275,6 @@ export default function App() {
     return sapNaAvgLocal * KOH_FACTOR;
   })() : 0;
 
-  // === COSTOS: cálculos (usar DESPUÉS de dataWithFormulaPct) ===
-  const costRows = dataWithFormulaPct
-    .filter(r => r.key)
-    .map(r => {
-      const unit = Number(costPerGram[r.key] || 0);   // precio por g
-      const grams = Number(r.grams) || 0;
-      const subtotal = unit * grams;
-      return { id:r.id, key:r.key, name:r.name, grams, unit, subtotal };
-    });
-
-  const totalCost   = costRows.reduce((s, it) => s + it.subtotal, 0);
-  const costPer100g = batchTotal > 0 ? (totalCost / batchTotal * 100) : 0;
-  const costPerBar  = batchTotal > 0 ? (totalCost / batchTotal * barWeight) : 0;
-  const topCost     = [...costRows].sort((a,b)=> b.subtotal - a.subtotal).slice(0,3);
-
   // ------------------ Estilos (texto negro) ------------------
   const txt = { color: "#111" };
   const page  = { ...txt, fontFamily: "system-ui, Segoe UI, Roboto", background: "#e8eef6", minHeight: "100vh" };
@@ -300,7 +283,7 @@ export default function App() {
   const box   = { ...txt, background: "#fff", border: "1px solid #e2e8f0", borderRadius: 10, overflow: "hidden" };
   const th    = { ...txt, padding: "10px 8px", fontSize: 13, fontWeight: 700, background: "#f1f5f9", borderBottom: "1px solid #e2e8f0" };
   const td    = { ...txt, padding: "8px", fontSize: 13, borderBottom: "1px solid #f1f5f9" };
-  const input = { ...txt, width: "100%", boxSizing: "border-box", border: "1px solid #d1d5db", padding: "8px 10px", borderRadius: 8, background: "#fff", WebkitTextFillColor: "#111" };
+  const input = { ...txt, width: "100%", boxSizing: "border-box", border: "1px solid #d1d5db", padding: "8px 10px", borderRadius: 8, background: "#fff", color: "#111" };
   const btn   = { ...txt, border: "1px solid #d1d5db", padding: "8px 12px", borderRadius: 10, background: "#fff", cursor: "pointer" };
   const btnPrimary = { color: "#fff", background: "linear-gradient(135deg,#2563eb,#22d3ee)", border: "none" };
   const btnDanger  = { color: "#991b1b", background: "#fee2e2", border: "1px solid #fecaca" };
@@ -350,7 +333,10 @@ export default function App() {
                 <tr>
                   <th style={{ ...th, textAlign: "left"  }}>Ingrediente</th>
                   <th style={{ ...th, textAlign: "right" }}>Peso (g)</th>
-                  <th style={{ ...th, textAlign: "right" }}>SAP (KOH)</th>
+                  {/* Encabezado dinámico según base elegida */}
+                  <th style={{ ...th, textAlign: "right" }}>
+                    {lyeMode === 'KOH' ? 'SAP (KOH)' : 'SAP (NaOH)'}
+                  </th>
                   <th style={{ ...th, textAlign: "right" }}>Grasas %</th>
                   <th style={{ ...th, textAlign: "right" }}>Fórmula %</th>
                   <th style={{ ...th, textAlign: "right" }}>Álcali g</th>
@@ -406,7 +392,12 @@ export default function App() {
                         style={{ ...input, width: 120, textAlign: "right" }}
                       />
                     </td>
-                    <td style={{ ...td, textAlign: "right" }}>{r.sapNa > 0 ? round(r.sapKoh, 3) : "—"}</td>
+                    {/* Mostrar SAP acorde a base seleccionada */}
+                    <td style={{ ...td, textAlign: "right" }}>
+                      {r.sapNa > 0
+                        ? round(lyeMode === 'KOH' ? r.sapKoh : r.sapNa, 3)
+                        : "—"}
+                    </td>
                     <td style={{ ...td, textAlign: "right" }}>{r.sapNa > 0 ? `${round(r.fatsPct, 1)}%` : "—"}</td>
                     <td style={{ ...td, textAlign: "right" }}>{batchTotal > 0 ? `${round(r.formulaPct, 1)}%` : "—"}</td>
                     <td style={{ ...td, textAlign: "right" }}>{round(alkaliPerRow(r), 2)}</td>
@@ -423,13 +414,19 @@ export default function App() {
                   <td style={{ ...td, fontWeight: 700 }}>Suma</td>
                   <td style={{ ...td, textAlign: "right", fontWeight: 700 }}>{round(totalFormula, 1)} g</td>
                   <td style={{ ...td, textAlign: "right" }}>
-                    {totalOils > 0 ? `m ${round(sapKohAvg, 3)}` : "—"}
+                    {/* Promedio SAP mostrado con la misma base del encabezado */}
+                    {totalOils > 0
+                      ? (lyeMode === 'KOH'
+                          ? `m ${round(sapKohAvg, 3)}`
+                          : `m ${round(sapKohAvg / KOH_FACTOR, 3)}`)
+                      : "—"}
                   </td>
                   <td style={{ ...td, textAlign: "right" }}>{totalOils > 0 ? "100.0%" : "—"}</td>
                   <td style={{ ...td, textAlign: "right" }}>
                     {batchTotal > 0 ? `${round((totalOils / batchTotal) * 100, 1)}%` : "—"}
                   </td>
-                  <td style={{ ...td, textAlign: "right" }}>{round(naohAfterSF, 2)}</td>
+                  {/* Total álcali mostrado debe coincidir con el modo actual (suma real a pesar) */}
+                  <td style={{ ...td, textAlign: "right" }}>{round(alkaliSum, 2)}</td>
                   <td style={td}></td>
                 </tr>
               </tbody>
@@ -439,7 +436,6 @@ export default function App() {
           <div style={{ display: "flex", gap: 8, marginTop: 10, flexWrap: "wrap" }}>
             <button onClick={addRow} style={{ ...btn, ...btnPrimary }}>+ Nuevo</button>
             <button onClick={clearAll} style={{ ...btn, ...btnDanger }}>Limpiar todo</button>
-            {/* Botón Costos */}
             <button onClick={()=>setShowCosts(true)} style={{ ...btn, ...btnPrimary }}>Costos</button>
           </div>
         </section>
@@ -586,8 +582,7 @@ export default function App() {
             </div>
           </div>
         </section>
-
-        {/* === MODAL DE COSTOS === */}
+                {/* === MODAL DE COSTOS === */}
         {showCosts && (
           <div style={{
             position:'fixed', inset:0, background:'rgba(0,0,0,.35)',
@@ -608,111 +603,141 @@ export default function App() {
 
               {/* Contenido */}
               <div style={{ padding:14 }}>
-                {/* Resumen */}
-                <div style={{ display:'flex', gap:12, flexWrap:'wrap', marginBottom:12, color:'#111' }}>
-                  <div style={{ padding:'8px 12px', background:'#f8fafc', border:'1px solid #e5e7eb', borderRadius:8 }}>
-                    <b>Total lote:</b> {round(batchTotal,1)} g
-                  </div>
-                  <div style={{ padding:'8px 12px', background:'#f8fafc', border:'1px solid #e5e7eb', borderRadius:8 }}>
-                    <b>Costo lote:</b> {fmt(totalCost)}
-                  </div>
-                  <div style={{ padding:'8px 12px', background:'#f8fafc', border:'1px solid #e5e7eb', borderRadius:8 }}>
-                    <b>Costo / 100 g:</b> {fmt(costPer100g)}
-                  </div>
-                  <div style={{ padding:'8px 12px', background:'#f8fafc', border:'1px solid #e5e7eb', borderRadius:8 }}>
-                    <label><b>Peso por barra (g): </b>
-                      <input
-                        type="number"
-                        value={barWeight}
-                        onChange={e=> setBarWeight(Number(e.target.value)||0)}
-                        style={{ ...input, width:90, textAlign:'right', display:'inline-block', marginLeft:8 }}
-                      />
-                    </label>{' '}
-                    <b>→ Costo/barra:</b> {fmt(costPerBar)}
-                  </div>
-                  {/* Switch kg/g */}
-                  <div style={{ padding:'8px 12px', background:'#f8fafc', border:'1px solid #e5e7eb', borderRadius:8 }}>
-                    <label style={{ display:'inline-flex', alignItems:'center', gap:8, cursor:'pointer' }}>
-                      <input
-                        type="checkbox"
-                        checked={priceModePerKg}
-                        onChange={e=> setPriceModePerKg(e.target.checked)}
-                      />
-                      Ingresar precios por kg
-                    </label>
-                  </div>
-                </div>
+                {/* Cálculos de costos */}
+                {(() => {
+                  const costRows = dataWithFormulaPct
+                    .filter(r => r.key)
+                    .map(r => {
+                      const unit = Number(costPerGram[r.key] || 0);   // precio por g
+                      const grams = Number(r.grams) || 0;
+                      const subtotal = unit * grams;
+                      return { id:r.id, key:r.key, name:r.name, grams, unit, subtotal };
+                    });
 
-                {/* Tabla de costos */}
-                <div style={{ border:'1px solid #e5e7eb', borderRadius:10, overflow:'hidden' }}>
-                  <table style={{ width:'100%', borderCollapse:'separate', borderSpacing:0 }}>
-                    <thead>
-                      <tr>
-                        <th style={th}>Ingrediente</th>
-                        <th style={{...th, textAlign:'right'}}>Gramos</th>
-                        <th style={{...th, textAlign:'right'}}>Precio ({priceUnitLabel})</th>
-                        <th style={{...th, textAlign:'right'}}>Subtotal</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {costRows.length===0 && (
-                        <tr>
-                          <td colSpan={4} style={{ ...td, color:'#64748b' }}>
-                            No hay ingredientes en la fórmula actual.
-                          </td>
-                        </tr>
-                      )}
-                      {costRows.map(row => (
-                        <tr key={row.id}>
-                          <td style={td}>{row.name}</td>
-                          <td style={{...td, textAlign:'right'}}>{round(row.grams,1)}</td>
-                          <td style={{...td, textAlign:'right'}}>
+                  const totalCost   = costRows.reduce((s, it) => s + it.subtotal, 0);
+                  const costPer100g = batchTotal > 0 ? (totalCost / batchTotal * 100) : 0;
+                  const costPerBar  = batchTotal > 0 ? (totalCost / batchTotal * barWeight) : 0;
+                  const topCost     = [...costRows].sort((a,b)=> b.subtotal - a.subtotal).slice(0,3);
+
+                  return (
+                    <>
+                      {/* Resumen */}
+                      <div style={{ display:'flex', gap:12, flexWrap:'wrap', marginBottom:12, color:'#111' }}>
+                        <div style={{ padding:'8px 12px', background:'#f8fafc', border:'1px solid #e5e7eb', borderRadius:8 }}>
+                          <b>Total lote:</b> {round(batchTotal,1)} g
+                        </div>
+                        <div style={{ padding:'8px 12px', background:'#f8fafc', border:'1px solid #e5e7eb', borderRadius:8 }}>
+                          <b>Costo lote:</b> {(Number.isFinite(totalCost)? totalCost:0).toLocaleString('es-ES',{maximumFractionDigits:2})}
+                        </div>
+                        <div style={{ padding:'8px 12px', background:'#f8fafc', border:'1px solid #e5e7eb', borderRadius:8 }}>
+                          <b>Costo / 100 g:</b> {(Number.isFinite(costPer100g)? costPer100g:0).toLocaleString('es-ES',{maximumFractionDigits:2})}
+                        </div>
+                        <div style={{ padding:'8px 12px', background:'#f8fafc', border:'1px solid #e5e7eb', borderRadius:8 }}>
+                          <label><b>Peso por barra (g): </b>
                             <input
                               type="number"
-                              value={numOrEmpty(getDisplayPrice(row.key))}
-                              onChange={(e) =>
-                                setCostPerGram(prev => ({
-                                  ...prev,
-                                  [row.key]: (e.target.value === '' ? 0 : parseInputPrice(e.target.value))
-                                }))
-                              }
-                              placeholder={pricePlaceholder}
-                              style={{ ...input, width:160, textAlign:'right' }}
+                              value={barWeight}
+                              onChange={e=> setBarWeight(Number(e.target.value)||0)}
+                              style={{ width:90, textAlign:'right', display:'inline-block', marginLeft:8,
+                                border:'1px solid #d1d5db', borderRadius:8, padding:'6px 8px' }}
                             />
-                          </td>  
-                          <td style={{...td, textAlign:'right', fontWeight:700}}>{fmt(row.subtotal)}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                    {costRows.length>0 && (
-                      <tfoot>
-                        <tr>
-                          <td style={{...td, fontWeight:700}}>Totales</td>
-                          <td style={td}></td>
-                          <td style={td}></td>
-                          <td style={{...td, textAlign:'right', fontWeight:800}}>{fmt(totalCost)}</td>
-                        </tr>
-                      </tfoot>
-                    )}
-                  </table>
-                </div>
+                          </label>{' '}
+                          <b>→ Costo/barra:</b> {(Number.isFinite(costPerBar)? costPerBar:0).toLocaleString('es-ES',{maximumFractionDigits:2})}
+                        </div>
+                        {/* Switch kg/g */}
+                        <div style={{ padding:'8px 12px', background:'#f8fafc', border:'1px solid #e5e7eb', borderRadius:8 }}>
+                          <label style={{ display:'inline-flex', alignItems:'center', gap:8, cursor:'pointer' }}>
+                            <input
+                              type="checkbox"
+                              checked={priceModePerKg}
+                              onChange={e=> setPriceModePerKg(e.target.checked)}
+                            />
+                            Ingresar precios por kg
+                          </label>
+                        </div>
+                      </div>
 
-                {/* Top costos */}
-                {topCost.length>0 && (
-                  <div style={{
-                    marginTop:12, color:'#111', fontSize:13,
-                    background:'#f8fafc', border:'1px solid #e5e7eb', borderRadius:8, padding:10
-                  }}>
-                    <div style={{ fontWeight:700, marginBottom:6 }}>Top costos (impacto en el lote)</div>
-                    <ol style={{ paddingLeft:18, margin:0 }}>
-                      {topCost.map((t,i)=>(
-                        <li key={i} style={{ marginBottom:4 }}>
-                          <b>{t.name}</b>: {fmt(t.subtotal)} ({round((t.subtotal/(totalCost||1))*100,1)}%)
-                        </li>
-                      ))}
-                    </ol>
-                  </div>
-                )}
+                      {/* Tabla de costos */}
+                      <div style={{ border:'1px solid #e5e7eb', borderRadius:10, overflow:'hidden' }}>
+                        <table style={{ width:'100%', borderCollapse:'separate', borderSpacing:0 }}>
+                          <thead>
+                            <tr>
+                              <th style={th}>Ingrediente</th>
+                              <th style={{...th, textAlign:'right'}}>Gramos</th>
+                              <th style={{...th, textAlign:'right'}}>Precio ({priceUnitLabel})</th>
+                              <th style={{...th, textAlign:'right'}}>Subtotal</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {costRows.length===0 && (
+                              <tr>
+                                <td colSpan={4} style={{ ...td, color:'#64748b' }}>
+                                  No hay ingredientes en la fórmula actual.
+                                </td>
+                              </tr>
+                            )}
+                            {costRows.map(row => (
+                              <tr key={row.id}>
+                                <td style={td}>{row.name}</td>
+                                <td style={{...td, textAlign:'right'}}>{round(row.grams,1)}</td>
+                                <td style={{...td, textAlign:'right'}}>
+                                  <input
+                                    type="number"
+                                    value={numOrEmpty(getDisplayPrice(row.key))}
+                                    onChange={(e) =>
+                                      setCostPerGram(prev => ({
+                                        ...prev,
+                                        [row.key]: (e.target.value === '' ? 0 : parseInputPrice(e.target.value))
+                                      }))
+                                    }
+                                    placeholder={pricePlaceholder}
+                                    style={{
+                                      ...input,
+                                      width: 160,
+                                      textAlign: 'right',
+                                      background: '#111',          // 👈 Fondo negro
+                                      color: '#fff',               // 👈 Texto blanco
+                                      WebkitTextFillColor: '#fff', // 👈 Asegura contraste
+                                    }}
+                                  />
+                                </td>  
+                                <td style={{...td, textAlign:'right', fontWeight:700}}>{fmt(row.subtotal)}</td>
+                              </tr>
+                            ))}
+                          </tbody>
+                          {costRows.length>0 && (
+                            <tfoot>
+                              <tr>
+                                <td style={{...td, fontWeight:700}}>Totales</td>
+                                <td style={td}></td>
+                                <td style={td}></td>
+                                <td style={{...td, textAlign:'right', fontWeight:800}}>{fmt(totalCost)}</td>
+                              </tr>
+                            </tfoot>
+                          )}
+                        </table>
+                      </div>
+
+                      {/* Top costos */}
+                      {topCost.length>0 && (
+                        <div style={{
+                          marginTop:12, color:'#111', fontSize:13,
+                          background:'#f8fafc', border:'1px solid #e5e7eb', borderRadius:8, padding:10
+                        }}>
+                          <div style={{ fontWeight:700, marginBottom:6 }}>Top costos (impacto en el lote)</div>
+                          <ol style={{ paddingLeft:18, margin:0 }}>
+                            {topCost.map((t,i)=>(
+                              <li key={i} style={{ marginBottom:4 }}>
+                                <b>{t.name}</b>: {(Number.isFinite(t.subtotal)? t.subtotal:0).toLocaleString('es-ES',{maximumFractionDigits:2})}
+                                {" "}({round((t.subtotal/(totalCost||1))*100,1)}%)
+                              </li>
+                            ))}
+                          </ol>
+                        </div>
+                      )}
+                    </>
+                  );
+                })()}
               </div>
             </div>
           </div>
