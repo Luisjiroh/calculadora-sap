@@ -35,7 +35,7 @@ const OILS = [
 // Otros componentes SIN SAP (no consumen álcali; solo suman peso de fórmula)
 const OTHERS = [
   { key: "fragrance",   name: "Aromas o esencias (fragancia)",  sapNaoh: 0, fa: null },
-  { key: "tio2",        name: "Óxido de titanio (TiO₂)",        sapNaoh: 0, fa: null },
+  { key: "tio2",        name: "Dioxido de titanio (TiO₂)",        sapNaoh: 0, fa: null },
   { key: "glycerin",    name: "Glicerina",                      sapNaoh: 0, fa: null },
   { key: "sodiumLactate", name: "Lactato de sodio",             sapNaoh: 0, fa: null },
   { key: "lacticAcid",  name: "Ácido láctico",                  sapNaoh: 0, fa: null },
